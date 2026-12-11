@@ -2,238 +2,188 @@
 #+OPTIONS: toc:2 num:nil
 #+STARTUP: overview
 
-* Overview
+* Why this exists
 
-=qy70-tools= is a command-line utility for exchanging data with the Yamaha
-QY70 music sequencer from Linux. It imports Standard MIDI Files directly into
-editable QY70 song slots, captures and restores native bulk dumps, and validates
-backup files without connecting a device.
+I bought a Yamaha QY70 because I wanted to make music with a small,
+self-contained hardware sequencer. Getting my MIDI files onto it and backing
+up my work from Linux turned out to be a rather different exercise.
 
-The hardware transport uses the QY70's TO HOST serial interface in PC-2 mode.
-It is implemented in Python using the POSIX serial interface, with no third-party
-Python runtime dependencies. No DAW, ALSA MIDI routing, Node.js, browser,
-Yamaha Data Filer or Windows compatibility layer is required to run the utility.
+The QY70 has a perfectly usable serial port labelled TO HOST. With a suitable
+USB-to-serial cable, Linux sees it as an ordinary TTY device. There's no reason
+I should need to run old Windows software just to exchange data with it.
 
-Version: =0.1.0=. Licence: GNU General Public License v3.0 or later
-(=GPL-3.0-or-later=).
+So I wrote =qy70-tools=. It is a small Python command-line utility that talks
+to the QY70 directly. I use it on Debian 13 with an FTDI-based cable. It needs
+Python 3.11 or newer and has no third-party runtime dependencies. No DAW,
+ALSA MIDI routing, Wine, browser or Node.js is involved.
 
-** Features
+If you're another QY70 owner trying to do the same thing, I hope this saves
+you some time.
 
-- Offline conversion of Standard MIDI Files (SMF) to native QY70 SysEx song dumps.
-- Direct MIDI file import into any of the 20 song slots over TO HOST.
-- Capture of a manually initiated All Bulk Dump, including the user data and
-  setup information supplied by the device.
-- Restoration of native All Bulk Dump files without re-encoding their contents.
-- Offline validation of SysEx framing, packet lengths, checksums and selected
-  QY70 addresses, plus SHA-256 fingerprints of saved or transmitted data.
-- Automatic serial configuration and conservative inter-packet pacing.
-- Explicit confirmation required for hardware writes; existing output files are
-  not overwritten.
+Much of the MIDI conversion work would not have been possible without
+[[https://qyexplorer.doffu.net/][Doffu's reverse engineering]]. His QY70/QY100 Web Console is also worth a look,
+especially if you prefer a graphical interface.
 
-* Quick start
+This is version =0.1.0=, released under GPL-3.0-or-later. It is an independent
+project, not an official Yamaha product.
 
-From the project checkout, with Python 3.11 or newer and =uv= available:
+** What you can do with it
 
-#+begin_src sh
-uv sync
-uv run qy70-tools --help
-#+end_src
+| Command   | What it does                                  |
+|-----------+-----------------------------------------------|
+| =backup=  | Save an All Bulk Dump from the QY70 to a file  |
+| =verify=  | Check a saved backup without the QY70         |
+| =restore= | Send an All Bulk Dump back to the machine      |
+| =import=  | Load a MIDI file into any of the 20 song slots |
+| =convert= | Turn a MIDI file into Yamaha SysEx offline     |
 
-Connect the QY70 using a compatible USB-to-TO HOST serial cable, set HOST SELECT
-to =PC-2= and stop the sequencer. Replace =/dev/ttyUSB0= in these examples if
-your serial device has a different name.
+Imported songs are native, editable QY70 sequencer data, not recordings.
+I've tested both song and user pattern recovery on my own machine. See
+[[*What I've tested][What I've tested]] for the details and limitations.
 
-First capture the current device state:
+* Getting started
 
-#+begin_src sh
-uv run qy70-tools backup original.syx --port /dev/ttyUSB0
-#+end_src
+** Install
 
-When the program displays =Ready.=, initiate Utility > Bulk Dump > All on the
-QY70. Wait for the backup to be saved, then verify it:
+You need Linux, Python 3.11 or later, and a compatible cable for hardware
+transfers. Offline conversion and verification don't need the cable or QY70.
+
+If you use [[https://docs.astral.sh/uv/][uv]], install the tagged version directly from Git:
 
 #+begin_src sh
-uv run qy70-tools verify original.syx
-#+end_src
-
-To import a MIDI file into a disposable song slot (slot 19 in this example):
-
-#+begin_src sh
-uv run qy70-tools import example.mid --slot 19 --port /dev/ttyUSB0 --write
-#+end_src
-
-*WARNING:* Import may overwrite the selected song. Full restoration may
-replace user data and setup information throughout the device. Never assume
-that a selected slot is empty; inspect it and retain a verified backup first.
-
-* Requirements and installation
-
-** Software
-
-- Linux with a POSIX serial device interface; tested on Debian 13.
-- Python 3.11 or newer.
-- =uv= for the checkout-based development workflow below (not a runtime
-  dependency of the installed utility).
-- Standard Python modules including =os=, =termios= and =select=.
-
-No third-party Python packages are required at runtime. The development test
-suite uses pytest and Hypothesis. The reference JavaScript sources are retained
-for attribution and regression work; Node.js is not needed for ordinary use.
-
-** Run from the checkout
-
-#+begin_src sh
-cd qy70-tools
-uv sync
-uv run qy70-tools --help
-uv run pytest -q
-#+end_src
-
-Alternatively, the module can be invoked directly in the project environment:
-
-#+begin_src sh
-uv run python -m qy70_tools --help
-#+end_src
-
-** Install as a standalone command
-
-From the root of a local source checkout:
-
-#+begin_src sh
-uv tool install .
+uv tool install git+https://github.com/yamaha-qy70/qy70-tools.git@v0.1.0
 qy70-tools --help
 #+end_src
 
-If the command is not on PATH, use =uv tool update-shell= and start a new shell.
-Once installed, omit =uv run= from the examples in this manual.
-
-To uninstall the isolated tool:
+If you prefer to work from source:
 
 #+begin_src sh
-uv tool uninstall qy70-tools
+git clone https://github.com/yamaha-qy70/qy70-tools.git
+cd qy70-tools
+uv sync
+uv run qy70-tools --help
 #+end_src
 
-The entry point has been tested in the checkout's uv environment. A separate
-clean installation and distribution build still need release verification.
-No public package registry or repository URL is assumed here.
+You can also install the checkout as a standalone command with =uv tool install .=.
+If your shell can't find the command, run =uv tool update-shell= and start a
+new shell. To remove the installed tool, run =uv tool uninstall qy70-tools=.
 
-** Hardware and serial port
+The examples below assume a standalone installation. From the checkout,
+prefix them with =uv run=. You can also use =uv run python -m qy70_tools=.
 
-- Yamaha QY70.
-- Compatible USB-to-TO HOST serial cable. An FTDI FT232R-based cable has been
-  tested. A generic USB-MIDI DIN cable is not the same interface.
-- Stable power for the QY70 and a reliable USB connection.
+** The cable
 
-Connect with the QY70 powered off, set HOST SELECT to =PC-2=, and power it on.
-Stop playback and recording before any transfer. Disconnect or close other
-applications that may be accessing the same serial port.
+You need a USB-to-TO HOST serial cable, not a USB-to-DIN MIDI cable. The one
+I bought was based on an FTDI FT232R chip:
 
-The tested connection is:
+- [[https://www.amazon.com.au/dp/B0H3PXB85J?th=1][The cable I used (Amazon Australia)]]
+
+Linux uses its built-in =ftdi_sio= driver for this cable. I haven't tested
+other cables, and I can't promise that future units from the same listing
+will have the same chipset or wiring.
+
+With the QY70 switched off, connect the cable to TO HOST and set the HOST
+SELECT switch to =PC-2=. Switch it on. Stop the sequencer before transferring
+data, use a reliable power supply, and close any other software using the port.
 
 #+begin_example
 Linux computer -- USB/FTDI serial cable -- QY70 TO HOST
 #+end_example
 
-Identify the device after connecting the cable:
+Find the serial device:
 
 #+begin_src sh
 ls -l /dev/ttyUSB*
 ls -l /dev/serial/by-id/
 #+end_src
 
-The device number can change on reconnection. When available, prefer the stable
-path under =/dev/serial/by-id/= for regular use. Pass its full path to =--port=.
+Mine appears as =/dev/ttyUSB0=, which is what I use in the examples. The number
+can change when you reconnect the cable. A path under =/dev/serial/by-id/= is
+preferable for scripts because it identifies the cable rather than its current
+TTY number.
 
-Check permissions:
+If you get a permission error, check the device's owner and group:
 
 #+begin_src sh
 ls -l /dev/ttyUSB0
 id -nG
 #+end_src
 
-On Debian, USB serial devices are commonly owned by the =dialout= group. If
-that is the group shown and the current user is not a member, add the user:
+On Debian the group is usually =dialout=. If that's the group on your device
+and you're not already a member, add yourself to it:
 
 #+begin_src sh
 sudo usermod -aG dialout "$USER"
 #+end_src
 
-Log out and back in before retrying. Do not run the music utility as root just
-to bypass a serial-device permissions problem.
+Log out and back in afterwards. There should be no need to run the utility
+as root.
 
-*** Tested cable
+*** Serial settings
 
-The following FTDI FT232R-based USB-to-TO HOST serial cable
-was used during development and hardware acceptance testing:
+You don't have to configure the port with =stty=. The program does it for you.
+For anyone interested in the protocol, these are the settings it uses:
 
-- [[https://www.amazon.com.au/dp/B0H3PXB85J?th=1][Tested cable (Amazon Australia)]]
+| Setting          | Value                         |
+|------------------+-------------------------------|
+| HOST SELECT      | PC-2                          |
+| Baud rate        | 38400                         |
+| Data bits        | 8                             |
+| Parity           | None                          |
+| Stop bits        | 1                             |
+| Flow control     | None                          |
+| Packet delay     | 100 ms after output is drained |
 
-Linux uses the native =ftdi_sio= kernel driver for this cable.
-Compatibility of future units sold under the same listing
-is not guaranteed.
+This is the TO HOST serial protocol, not the 31250 baud DIN MIDI interface.
+The program leaves the TTY configured for PC-2 after use.
 
-** Serial settings
+** Your first transfer
 
-The application configures the port itself. No manual =stty= command is needed.
+Before importing anything, back up what's already on your QY70:
 
-| Parameter        | Value                       |
-|------------------+-----------------------------|
-| HOST SELECT      | PC-2                        |
-| Baud rate        | 38400                       |
-| Data bits        | 8                           |
-| Parity           | None                        |
-| Stop bits        | 1                           |
-| Flow control     | None (hardware or software) |
-| Transmission gap | 100 ms after packet drain   |
+#+begin_src sh
+qy70-tools backup original.syx --port /dev/ttyUSB0
+#+end_src
 
-These are TO HOST settings, not the 31250 baud electrical interface used by
-standard DIN MIDI. The CLI does not currently implement ALSA/DIN transport.
-The serial device is left configured in PC-2-compatible mode after use.
+When the terminal says =Ready.=, go to Utility > Bulk Dump > All on the QY70
+and start the dump. The program stops by itself when it receives the end of
+the dump.
+
+#+begin_src sh
+qy70-tools verify original.syx
+#+end_src
+
+Now try a small MIDI file. I'm using slot 19 as an example; choose a slot
+that you actually intend to overwrite.
+
+#+begin_src sh
+qy70-tools import example.mid --slot 19 --port /dev/ttyUSB0 --write
+#+end_src
+
+Select song 19 on the QY70 and press PLAY. If everything went well, you
+should be able to edit the song on the machine as usual.
+
+*Please keep your original backup.* Import can overwrite a song, and restore
+can overwrite data across the device. The software cannot tell you whether
+a slot is occupied. It requires =--write= for either operation so a hardware
+write can't happen by accident just because you ran a command without it.
 
 * Command reference
 
-#+begin_src sh
-qy70-tools --help
-qy70-tools backup --help
-qy70-tools restore --help
-qy70-tools verify --help
-qy70-tools convert --help
-qy70-tools import --help
-#+end_src
+For the exact arguments supported by your installed version, use
+=qy70-tools --help= or, for example, =qy70-tools backup --help=.
 
-| Command   | Operation                      | Hardware | Writes device |
-|-----------+--------------------------------+----------+---------------|
-| =backup=  | Capture an All Bulk Dump       | Yes      | No            |
-| =verify=  | Validate a saved All Bulk Dump | No       | No            |
-| =restore= | Restore an All Bulk Dump       | Yes      | Yes           |
-| =convert= | Generate a native song dump    | No       | No            |
-| =import=  | Import a MIDI file to a song   | Yes      | Yes           |
-
-All examples below use the installed entry point. Prefix commands with
-=uv run= when using the development checkout instead.
-
-** backup: capture device data
+** backup
 
 #+begin_example
 qy70-tools backup OUTPUT --port PORT [--timeout SECONDS]
 #+end_example
 
-| Argument    | Meaning                                        |
-|-------------+------------------------------------------------|
-| =OUTPUT=    | New output file, conventionally with .syx      |
-| =--port=    | Required POSIX serial device path              |
-| =--timeout= | Total capture deadline in seconds; default 120 |
+This listens for a manually initiated All Bulk Dump and saves the exported
+state, including the songs, user data and setup information supplied by the
+machine. Choose a new output filename; its parent directory must exist.
 
-*** Procedure
-
-1. Connect the QY70 in PC-2 mode and stop playback/recording.
-2. Choose a new destination file (its parent directory must exist).
-3. Run the backup command.
-4. Wait for the application's Ready prompt.
-5. On the QY70, enter Utility > Bulk Dump, select All, and execute the dump
-   with ENTER (confirm with YES if prompted).
-6. Wait until the CLI reports that the file has been saved.
-7. Run =verify= on the saved file and retain the displayed SHA-256 fingerprint.
+Here's a slightly more useful example for regular backups:
 
 #+begin_src sh
 mkdir -p "$HOME/qy70-backups"
@@ -243,28 +193,29 @@ qy70-tools backup "$backup" --port /dev/ttyUSB0 &&
     sha256sum "$backup" > "$backup.sha256"
 #+end_src
 
-A successful capture ends automatically when the device sends Bulk Mode OFF.
-The output reports the packet count, file size, SHA-256 and destination path.
+Wait for the Ready prompt, then select Utility > Bulk Dump > All on the QY70
+and execute the dump with ENTER (confirm with YES if prompted).
+The program prints the packet count, size, SHA-256 and saved filename.
+It will not overwrite an existing backup, and it rejects malformed or
+incomplete captures rather than saving them as if they were valid.
 
-The capture filters MIDI Clock (=F8=), Active Sensing (=FE=), and at most one
-observed leading zero before the initial SysEx message. It preserves the
-remaining SysEx packet contents, including unused native padding. The complete
-capture must pass structural validation before a file is published. A temporary
-file in the destination directory is flushed and atomically linked into place
-without replacing an existing file. A timed-out or invalid capture is rejected.
-
-The timeout includes the time spent waiting for the operator to start the dump.
-For a larger backup or more time to navigate the QY70 menus:
+The default timeout is 120 seconds, including the time you spend navigating
+the menus. For larger dumps or if you want more time:
 
 #+begin_src sh
 qy70-tools backup large-backup.syx --port /dev/ttyUSB0 --timeout 300
 #+end_src
 
-An All Bulk Dump is a backup of the state the QY70 exports through this command,
-not a firmware image, an audio recording or a Standard MIDI File. The utility
-cannot prove that every possible piece of device state is present in the dump.
+Under the hood, the receiver filters MIDI Clock (=F8=), Active Sensing (=FE=)
+and at most one observed leading zero before the first SysEx message. It
+preserves the SysEx packets themselves, including padding. A validated backup
+is saved atomically without clobbering another file.
 
-** verify: offline backup validation
+An All Bulk Dump is the state exported by the QY70, not a firmware image.
+The program cannot establish that the device included every possible piece
+of its internal state.
+
+** verify
 
 #+begin_example
 qy70-tools verify INPUT
@@ -274,201 +225,140 @@ qy70-tools verify INPUT
 qy70-tools verify original.syx
 #+end_src
 
-No device is opened. The validator checks:
+You don't need the QY70 connected. This checks SysEx framing, the expected
+All Bulk Dump envelope, packet lengths, seven-bit data, Yamaha checksums,
+supported QY70 block types, song/style slot ranges and the presence of setup
+data. It prints the size, packet count and SHA-256.
 
-- SysEx framing and the observed QY70 All Bulk Dump envelope, including Bulk
-  Mode ON/OFF and the expected All dump prefix.
-- Declared packet lengths, seven-bit data and Yamaha per-block checksums.
-- Supported QY70 block types, valid song/style slot ranges, and the presence of
-  setup data.
+A valid result means the file passed those structural checks. It doesn't
+mean that every song is playable or that every intended block arrived. The
+observed dump envelope has no aggregate checksum or expected block count,
+so a completely missing block may escape detection.
 
-On success the command prints the packet count, file size, SHA-256 and the
-message =Backup structure and packet checksums valid.=.
-
-This is structural validation, not complete semantic decoding. The observed
-protocol has no aggregate block count or checksum; losing an entire validly
-framed block may not be detected. SHA-256 fingerprints the file on disk, not
-whether the device exported everything intended. Compare it against an earlier
-trusted fingerprint when checking for subsequent file changes:
+If you've saved a SHA-256 sidecar earlier, you can check for subsequent
+changes to the file with the ordinary Unix tool:
 
 #+begin_src sh
 sha256sum -c original.syx.sha256
 #+end_src
 
-This example assumes the checksum sidecar has previously been created for that
-file. The =verify= command expects an All Bulk Dump, not the single-song SysEx
-file produced by =convert=.
+Note that =verify= expects an All Bulk Dump. It does not accept a single-song
+file made by the =convert= command.
 
-** restore: write a complete backup
+** restore
 
 #+begin_example
 qy70-tools restore INPUT --port PORT --write
 #+end_example
 
-| Argument  | Meaning                                    |
-|-----------+--------------------------------------------|
-| =INPUT=   | Saved, clean QY70 All Bulk Dump (.syx)     |
-| =--port=  | Required POSIX serial device path          |
-| =--write= | Required confirmation of destructive write |
+This replays a saved All Bulk Dump, preserving the original packet order
+and destination addresses. It validates the entire file before opening the
+serial port, then drains the output and waits 100 ms between packets.
+You don't have to initiate a bulk dump on the QY70 to receive the data.
 
-*WARNING:* This is a device-wide write, not a single-song restore. It replays
-all the packets in the selected backup to their original addresses. Current
-user data or settings may be replaced. It has not been established whether
-restoring an older dump also removes every newer item absent from that dump.
-
-*** Procedure
-
-1. Save and verify a fresh backup of the current device if it contains anything
-   you need to keep.
-2. Verify the recovery file offline; compare its trusted hash if available.
-3. Connect the device in PC-2 mode, stop the sequencer, and ensure stable power.
-4. Run the restore command with the correct serial device and recovery file.
-5. Wait for =Transmission complete.= without unplugging the cable.
-6. Inspect and play the recovered songs and patterns on the QY70.
-7. Optionally capture a fresh All Bulk Dump for comparison.
+*Warning:* this is a device-wide operation, not a restore of just one song.
+Make a fresh backup first if there's anything currently on the machine you
+want to keep. I haven't established whether restoring an older dump removes
+all newer items that aren't present in that dump.
 
 #+begin_src sh
 qy70-tools verify original.syx &&
     qy70-tools restore original.syx --port /dev/ttyUSB0 --write
 #+end_src
 
-The entire input is validated before the serial port is opened. Each packet is
-written in its original order; the program drains the serial output and waits
-100 ms between packets. No manual bulk dump operation on the QY70 is required
-for the receive side of this procedure under the tested configuration.
+Wait until the transmission finishes. Then inspect and play the recovered
+songs and patterns. A successful serial write is not an acknowledgement
+from the QY70; there is no automatic readback yet. If the cable comes loose
+or the transfer is interrupted, some data may already have been overwritten.
+Keep the recovery file, fix the connection and inspect the machine before
+trying again.
 
-Completion means the host completed transmission, not that the device has
-acknowledged every write. There is no automatic acknowledgement or readback.
-If a write fails or is interrupted, the device may contain partially restored
-data. Keep the original backup, inspect the device and resolve the connection
-problem before retrying. Do not delete your last known recovery file.
-
-** convert: offline MIDI-to-SysEx conversion
-
-#+begin_example
-qy70-tools convert MIDI OUTPUT --slot SLOT
-#+end_example
-
-| Argument | Meaning                               |
-|----------+---------------------------------------|
-| =MIDI=   | Input Standard MIDI File (.mid)       |
-| =OUTPUT= | New native song SysEx file (.syx)     |
-| =--slot= | Required destination song number 1-20 |
-
-#+begin_src sh
-qy70-tools convert example.mid example-slot19.syx --slot 19
-#+end_src
-
-The file is parsed and converted into native Yamaha song events and SysEx blocks,
-including bulk mode framing, musical tracks, tempo, time signature and song
-information. The target slot is encoded into the resulting file. The conversion
-is validated before output is written, and an existing file is never replaced.
-
-The resulting data is a single-song transfer, not an All Bulk Dump. The current
-CLI does not expose a generic single-song SysEx sender; use =import= with the
-original MIDI file to write a song to the QY70. Neither =restore= nor =verify=
-accepts the converted song file as a full backup.
-
-** import: direct MIDI song upload
+** import
 
 #+begin_example
 qy70-tools import MIDI --slot SLOT --port PORT --write
 #+end_example
 
-| Argument  | Meaning                                    |
-|-----------+--------------------------------------------|
-| =MIDI=    | Input Standard MIDI File (.mid)            |
-| =--slot=  | Required destination song number 1-20      |
-| =--port=  | Required POSIX serial device path          |
-| =--write= | Required confirmation of destructive write |
-
-*WARNING:* The application does not query whether the destination is occupied.
-The selected song may be overwritten. Back up before importing.
-
 #+begin_src sh
 qy70-tools import example.mid --slot 19 --port /dev/ttyUSB0 --write
 #+end_src
 
-The CLI converts the MIDI file in memory, validates the entire song transfer
-including the destination slot and song information blocks, then sends it over
-serial. A separate intermediate SysEx file is unnecessary.
+This converts a Standard MIDI File into native QY70 data, checks the
+resulting transfer and sends it directly to the selected song slot (1-20).
+No intermediate file is needed.
 
-The summary displays the target song slot, source name (if available), encoded
-track and note counts, initial tempo, packet count, byte count and SHA-256.
-After transmission completes, select the destination song on the QY70, inspect
-its tracks and tempo, and play it. Imported songs are native sequencer data
-that can be edited using the QY70's own facilities.
+You get a summary of the song name, encoded tracks and notes, initial tempo,
+packet count, size and SHA-256. After the transfer, select the destination
+song and check its tracks, tempo and playback on the QY70.
 
-*** MIDI compatibility
+Start with small MIDI files. The tool doesn't check how much sequencer memory
+is free, and it doesn't ask the QY70 whether the target song already exists.
 
-| Feature                  | Behaviour                                       |
-|--------------------------+-------------------------------------------------|
-| SMF format               | 0 and 1; format 2 is rejected                   |
-| Timing                   | Positive PPQN; rescaled to 480 PPQN             |
-| SMPTE division           | Unsupported                                     |
-| Channel mapping          | MIDI channels 1-16 to song tracks 1-16          |
-| Note on/off              | Converted to note and gate-time events          |
-| Controllers and programs | Encoded, including supported bank/RPN handling  |
-| Pitch bend / pressure    | Encoded                                         |
-| Tempo                    | Converted to native tempo events                |
-| Time signature           | Numerator 1-16; denominator 4, 8 or 16          |
-| Song name                | First track-name meta event, up to 8 characters |
-| Embedded SysEx           | Complete F0 events merged into track 1          |
+** convert
 
-MIDI tracks are merged by channel, not assigned by SMF track number. Several
-source tracks using the same channel therefore share a QY70 track. Timing is
-rounded to the QY70 resolution. Time signature changes must be representable
-as native measure delays; unsupported changes are rejected. Tempo is quantised
-to tenths of a BPM and clamped to 25-300 BPM. Default initial tempo is 120 BPM
-and default meter is 4/4 if no corresponding initial event is present.
-
-Unfinished Note On events, excessive note gate times, invalid MIDI framing and
-split/escaped SysEx events are rejected. Other meta events (such as lyrics and
-markers) are not converted. A complete lossless MIDI round trip is not promised;
-not all MIDI controller combinations or device-specific embedded SysEx effects
-have been tested. Use trusted MIDI sources, since embedded SysEx is encoded into
-the imported sequence and may affect equipment during playback.
-
-The converter does not preflight available QY70 sequencer memory or guarantee
-that every converted file fits the device. Start with small files, and verify
-playback and editing after each upload.
-
-* Operational manual
-
-** Recommended backup discipline
-
-- Keep at least one verified baseline from before any destructive operation.
-- Use dated filenames; do not recycle the only known recovery file.
-- Retain a hash sidecar and an independent copy on other storage.
-- Create a new backup after a successful import or substantial editing session.
-- Inspect the actual recovered content before treating a restore as successful.
-
-Example of a simple working cycle:
+#+begin_example
+qy70-tools convert MIDI OUTPUT --slot SLOT
+#+end_example
 
 #+begin_src sh
-qy70-tools backup before-import.syx --port /dev/ttyUSB0 &&
-    qy70-tools verify before-import.syx &&
-    qy70-tools import example.mid --slot 19 --port /dev/ttyUSB0 --write
+qy70-tools convert example.mid example-slot19.syx --slot 19
 #+end_src
 
-Inspect and play song 19 on the QY70 before continuing.
+The same MIDI converter, without the hardware connection. It writes a native
+song SysEx file with the destination slot encoded into it. The file contains
+the bulk mode framing, musical tracks, tempo, time signature and song
+information. Existing files are never overwritten.
 
-#+begin_src sh
-qy70-tools backup after-import.syx --port /dev/ttyUSB0 &&
-    qy70-tools verify after-import.syx
-#+end_src
+This is useful for inspecting the protocol, preparing data offline and
+regression testing. It is not an All Bulk Dump. This version has no generic
+single-song SysEx sender, so use =import= with the original MIDI file to
+upload a song.
 
-Each backup command requires a separate manually initiated All Bulk Dump.
+** Which MIDI files work?
 
-** Round-trip verification
+| Feature                | Support                                      |
+|------------------------+----------------------------------------------|
+| SMF format             | 0 and 1 (not format 2)                        |
+| Timing                 | Positive PPQN, rescaled to 480 PPQN          |
+| SMPTE timing           | Not supported                                |
+| Track mapping          | MIDI channels 1-16 to QY70 tracks 1-16       |
+| Notes                  | Note events and gate times                   |
+| Controllers / programs | Including supported bank and RPN handling    |
+| Pitch bend / pressure  | Supported                                    |
+| Tempo                  | Native tempo events                          |
+| Time signature         | Numerator 1-16; denominator 4, 8 or 16        |
+| Song name              | First track-name event, up to 8 characters   |
+| Embedded SysEx         | Complete F0 events merged into track 1       |
 
-A basic recovery test uses disposable content. Save a backup, make a known
-change to a test song (for example, its tempo), restore the backup, and verify
-that the original musical state returns. For a stronger test, delete only a
-confirmed disposable song or user pattern and restore it from the backup.
-Do not factory-reset a device containing valuable material for a routine test.
+The converter groups MIDI events by channel, not SMF track number. If two
+tracks in your MIDI file use channel 2, they'll end up together on QY70
+track 2. Timing is rounded to the QY70's resolution. Tempo is quantised to
+0.1 BPM and clamped to 25-300 BPM. If no initial tempo or meter is specified,
+the defaults are 120 BPM and 4/4.
 
-To compare the original and recovered bulk dumps:
+Time signature changes must fit the native measure-delay representation.
+Invalid MIDI framing, unfinished notes, excessive gate times, unsupported
+time signature changes and split or escaped SysEx events are rejected.
+Other meta events such as markers and lyrics are ignored. This isn't a
+lossless general-purpose MIDI round-trip converter, and not every possible
+controller combination has been tested.
+
+Use MIDI files you trust: embedded SysEx events are carried into the song and
+may affect connected equipment during playback.
+
+* Living with the QY70
+
+I'd recommend keeping a dated backup before importing or making substantial
+edits, and another once you're happy with the result. Keep a separate copy
+on other storage, and don't reuse your only recovery file. A checksum helps
+you check that a file hasn't changed since it was saved.
+
+To check whether recovery really works, use disposable material. Back up a
+test song, change its tempo, then restore the backup and check the tempo.
+For a stronger test, delete the test song or pattern and see whether it comes
+back. There's no need to factory-reset a machine with music you care about.
+
+You can also capture a new dump after restoring:
 
 #+begin_src sh
 qy70-tools backup restored.syx --port /dev/ttyUSB0
@@ -477,154 +367,162 @@ sha256sum original.syx restored.syx
 cmp original.syx restored.syx
 #+end_src
 
-An exact match is useful evidence that the exported bytes survived the round
-trip. A mismatch is not automatically evidence of lost musical data: see the
-observed padding behaviour below. Equally, a mismatch must not automatically be
-ignored; investigate it at the packet and native-data level.
+An exact match is useful evidence. A mismatch needs investigating, but may
+not mean the music has changed. I ran into this myself; see below.
 
-* Troubleshooting
+* What I've tested
 
-| Symptom                                   | Action                                                                                |
-|-------------------------------------------+---------------------------------------------------------------------------------------|
-| Serial path does not exist                | Reconnect the cable; inspect /dev/ttyUSB* and /dev/serial/by-id/.                     |
-| Permission denied                         | Check device ownership and group membership; see installation.                        |
-| Backup times out                          | Check PC-2 mode and cable; initiate All only after Ready; increase timeout if needed. |
-| Missing expected All Bulk Dump framing    | Select All, not Song/Pattern; check serial path and other traffic.                    |
-| Invalid checksum or length                | Reject the file and recapture; do not bypass validation.                              |
-| Output already exists                     | Choose a new filename.                                                                |
-| CLI requires --write                      | Intentional protection; supply it only after confirming the target and backup.        |
-| Transmission complete but no song/pattern | Verify destination, HOST SELECT, connection and free device memory; inspect hardware. |
-| Unsupported MIDI format/timing            | Re-export as SMF 0/1 with PPQN and supported events.                                  |
-| No command named qy70-tools               | Use uv run from the checkout or check the installed command and PATH.                 |
-| uv VIRTUAL_ENV mismatch warning           | uv is using the project environment; deactivate the unrelated environment if desired. |
+I tested this on my own QY70 connected to Debian 13 with the FTDI cable
+above. At the time of the first release, all 100 automated tests passed.
+I also built the wheel and source distribution and installed the wheel
+outside the development environment. Its MIDI conversion output matched
+the JavaScript reference byte for byte.
 
-Errors are reported on standard error. Normal completion exits with status 0;
-handled I/O or validation errors return 1, command-line argument errors normally
-return 2, and an interrupted operation returns 130. A write failure may leave
-partial device state even when the command correctly reports an error.
+The hardware tests were more interesting:
 
-* Hardware validation and known limitations
+- Imported a four-track, 32-bar MIDI file into song 19 using the Python tool.
+  I had previously imported the same fixture into song 20 using the reference
+  converter and the serial interface.
+- Captured a full backup (130 packets, 19,983 bytes), changed a song's tempo,
+  restored the backup and checked that the original tempo returned.
+- Deleted songs 19 and 20 and recovered them from the backup.
+- Exported the two songs from the original and restored dumps using Doffu's
+  independent decoder. Both MIDI exports matched exactly, with no incomplete
+  tracks reported.
+- Copied a preset pattern into user style U64 MainA, backed it up (135 packets,
+  20,773 bytes), cleared it, restored it and played it again.
 
-** Tested behaviour
+The pattern test proves recovery of the tested copied preset material, not
+all possible independently recorded user phrase structures or setup settings.
 
-The implementation was exercised against a physical QY70 on Debian 13 using an
-FTDI USB-to-TO HOST cable in PC-2 mode. The development checkout passed 100
-unit/integration tests, including a byte-for-byte converter regression against
-Doffu's JavaScript reference for a four-track, 32-bar MIDI fixture.
+** Why two valid backups can have different hashes
 
-| Operation                                                       | Result            |
-|-----------------------------------------------------------------+-------------------|
-| Python MIDI fixture import into song slot 19                    | Pass              |
-| Reference converter hardware import into slot 20                | Pass              |
-| Full backup capture and offline validation                      | Pass              |
-| Restoration of a modified song tempo                            | Pass              |
-| Recovery of deleted songs 19 and 20                             | Pass              |
-| Independent MIDI decoding of restored songs                     | Pass              |
-| Recovery of deleted user pattern U64 MainA copied from a preset | Playback restored |
-| Standalone entry point in uv environment                        | Pass              |
+When I restored the 130-packet backup and captured the device again, the
+SHA-256 fingerprints didn't match. Six of the 130 packets had changed.
+That looked worrying, so I unpacked the native data and compared it.
 
-The first larger full backup contained 130 packets (19,983 bytes). After adding
-the test user pattern, a subsequent backup contained 135 packets (20,773 bytes).
-The pattern was cleared, restored and played successfully. This tests user
-pattern recovery using copied preset material, not all independently recorded
-user phrase structures or every setup parameter.
+Five packets differed only after the native end-of-track marker (=F2=).
+The sixth differed only beyond the end of the 654-byte song information
+record, which occupies six 128-byte blocks and leaves 114 bytes of padding.
+Both songs still exported to exactly the same 6,214-byte MIDI files through
+Doffu's decoder.
 
-** Native padding is not stable across dumps
+The evidence is consistent with unused or stale buffer contents being sent
+as padding. I don't know exactly how the firmware manages its memory, but
+none of the differences in this experiment touched the expected meaningful
+data. The program keeps those bytes rather than altering them to make the
+hashes agree.
 
-In one hardware experiment, the original and restored All dumps each contained
-130 packets, with six differing packets. Both songs 19 and 20 independently
-exported to byte-identical 6,214-byte Standard MIDI Files through the reference
-JavaScript decoder, with no incomplete tracks reported.
+Don't assume every future mismatch is harmless. Check where the bytes differ
+and whether the musical data and settings have survived.
 
-Five changed packets differed only after the decoded native end-of-track marker
-(=F2=). The remaining packet differed only beyond the 654-byte song information
-record (six 128-byte blocks, leaving 114 padding bytes). This is consistent with
-unused/stale device buffer contents, not a demonstrated change in musical data.
-The firmware's internal memory-management mechanism has not been independently
-established.
+** What isn't tested or implemented
 
-The utility intentionally preserves the original SysEx payload and does not
-normalise or discard padding to make hashes match. Structural integrity, binary
-identity and semantic equivalence are separate properties. A raw hash mismatch
-alone cannot prove or disprove successful restoration.
+This is a QY70 utility. I haven't tested a QY100, and the current
+implementation rejects unsupported models. Other operating systems and
+cable variants are also unverified. There is no native Windows or ALSA/DIN
+MIDI transport.
 
-** Release scope and limitations
+The backup has to be started on the machine. The program doesn't yet request
+bulk dumps itself, decode every native parameter or verify every write by
+reading the device back. It doesn't check occupied slots, free memory or
+exclusive access to the port, and there is no transactional restore or
+rollback if a transfer fails. Recovery after a factory reset, independently
+recorded user phrases and all possible setup settings remain untested.
 
-- QY70 only; QY100 and other Yamaha models are not supported by this release.
-- Linux serial transport tested; other operating systems and cable variants are
-  unverified. No native Windows or ALSA/DIN MIDI transport.
-- Backup requires operator initiation. Programmatic bulk requests are not
-  implemented.
-- Backup validation is structural, not an exhaustive semantic decoder or
-  guarantee that all intended blocks arrived.
-- No automatic device acknowledgement, readback, occupied-slot detection,
-  memory-capacity check or exclusive port locking.
-- No transactional hardware writes or guaranteed rollback after interruption.
-- Recovery after a full factory reset, independently recorded user phrases,
-  and all possible setup parameters have not been tested.
-- No individual pattern import/export, native QY70-to-MIDI export, general
-  SysEx sender, or Yamaha .Q1P/.Q1S/.blk format support.
-- Broader MIDI event coverage and clean distribution installation remain to be
-  verified.
+There is no individual pattern import/export, QY70-to-MIDI export, generic
+SysEx sender or Yamaha .Q1P/.Q1S/.blk file support in this version. Broader
+MIDI compatibility testing would be useful.
+
+* If something goes wrong
+
+| Problem                       | What to try                                           |
+|-------------------------------+-------------------------------------------------------|
+| Serial device missing         | Reconnect; check /dev/ttyUSB* and /dev/serial/by-id/. |
+| Permission denied             | Check group membership (see cable setup).             |
+| Backup times out              | Check PC-2, cable and All dump; increase timeout.     |
+| Unexpected byte outside SysEx | Stop playback, close other port users and retry.      |
+| Missing All Bulk Dump framing | Select All, not Song or Pattern, after Ready.         |
+| Invalid checksum or length    | Recapture the backup; don't bypass the checks.        |
+| Output already exists         | Choose a different filename.                          |
+| Missing --write               | Confirm your backup and destination before adding it. |
+| Transfer finishes, no song    | Check target slot, PC-2, cable and device memory.     |
+| Unsupported MIDI file         | Re-export as SMF 0 or 1 with PPQN timing.             |
+| Command not found             | Check PATH or use uv run from the checkout.           |
+| uv VIRTUAL_ENV warning        | Deactivate the unrelated environment if necessary.    |
+
+I saw the unexpected-serial-byte error once during testing; retrying the
+capture worked. Its cause was not established. The program rejects the
+capture instead of silently accepting an unexpected byte.
+
+Errors go to stderr. Exit status is 0 for success, 1 for handled I/O or
+validation errors, normally 2 for argument errors and 130 for interruption.
+These are ordinary shell commands, so you can use them in your own scripts.
+Remember that an error during writing may leave partially changed device data.
 
 * Development
 
-The implementation separates file parsing, native event encoding, SysEx framing,
-serial I/O and command-line orchestration.
+There isn't much infrastructure here. The software uses standard Python and
+POSIX serial I/O. The modules have fairly straightforward responsibilities:
 
 #+begin_example
 src/qy70_tools/
-  smf.py       Standard MIDI File parsing and time rescaling
-  codec.py     QY70 song event encoding and song information
-  sysex.py     Seven-bit packing, framing and checksums
-  serial.py    POSIX serial configuration and paced writes
-  backup.py    Bulk dump reception, validation, saving and restoration
-  cli.py       Command-line parsing and operation dispatch
+  smf.py       Parse Standard MIDI Files and rescale timing
+  codec.py     Encode QY70 song events and song information
+  sysex.py     Seven-bit packing, checksums and framing
+  serial.py    Configure the TTY and send packets
+  backup.py    Receive, check, save and restore bulk dumps
+  cli.py       Command-line interface
   __main__.py  Module entry point
-reference/     JavaScript reference implementation
+reference/    JavaScript reference implementation
 tests/        Automated tests and regression fixtures
 #+end_example
 
-The source uses a =src/= layout. The console entry point is
-=qy70_tools.cli:main=. Run the test suite without connecting the hardware:
+To run the tests without a QY70:
 
 #+begin_src sh
 uv sync
 uv run pytest -q
 #+end_src
 
-Tests exercise conversion, packet framing, checksum and packing invariants,
-serial transport (including pseudo-terminals), CLI validation and backup/restore
-handling. Hardware tests are manual and must be performed separately.
+The development dependencies are pytest and Hypothesis. Tests cover MIDI
+conversion, packet framing, packing, checksums, serial transport through
+pseudo-terminals, command-line handling and backup/restore. The JavaScript
+source in =reference/= is kept for provenance and differential testing;
+Node.js is not needed to run the Python utility. Physical hardware tests
+are separate and manual.
 
-The reference converter is a development oracle, not a runtime dependency.
-Before publishing, retain the original licence notices and source provenance,
-verify redistribution rights for included fixtures, and check the built package
-and clean installation in an isolated environment. Do not commit personal bulk
-dumps or unrelated MIDI collections as regression fixtures.
+To build the package:
 
-* References and attribution
+#+begin_src sh
+uv build
+#+end_src
 
-The Python MIDI conversion and SysEx implementation builds on reverse-engineering
-work and GPL-licensed code from Doffu's QY70/QY100 Web Console. The adapted source
-files retain the relevant upstream copyright and licence notices.
+If you find a problem, a reproducible example and details of your QY model,
+cable, operating system and command output would be helpful. Please don't
+publish personal bulk dumps or MIDI collections containing material you
+aren't entitled to distribute. Preserve the upstream notices and check
+fixture redistribution rights when contributing changes.
 
-- [[https://qyexplorer.doffu.net/][QY Explorer / Doffu]]
+* Thanks and references
+
+Doffu did the reverse-engineering work that made the native MIDI conversion
+possible. The Python converter adapts GPL-licensed code from his Web Console,
+and the relevant files retain his copyright and licence notices. The reference
+implementation describes how Yamaha's original Data Filer was reverse engineered.
+
+- [[https://qyexplorer.doffu.net/][QY Explorer]]
 - [[https://qyexplorer.doffu.net/yamaha-qy70-qy100-web-console/][QY70/QY100 Web Console]]
-- [[https://qyexplorer.doffu.net/yamaha-qy70-qy100-web-console/js/smf.js][Upstream SMF conversion source]]
-- [[https://qyexplorer.doffu.net/yamaha-qy70-qy100-web-console/js/sysex.js][Upstream SysEx source]]
-- [[https://qyexplorer.doffu.net/yamaha-qy70-qy100-web-console/js/qysong.js][Upstream song decoder source]]
+- [[https://qyexplorer.doffu.net/yamaha-qy70-qy100-web-console/js/smf.js][Original SMF converter]]
+- [[https://qyexplorer.doffu.net/yamaha-qy70-qy100-web-console/js/sysex.js][Original SysEx helpers]]
+- [[https://qyexplorer.doffu.net/yamaha-qy70-qy100-web-console/js/qysong.js][Original song decoder]]
 - [[https://data.yamaha.com/files/download/other_assets/8/318058/QY70E1.PDF][Yamaha QY70 Owner's Manual]]
 
-Upstream copyright: Copyright (C) 2026 Doffu. Upstream licence: GNU General
-Public License v3.0 or later. The reference implementation documents its
-reverse-engineering of Yamaha's Data Filer; this project is an independent
-Python adaptation and is not an official Yamaha product.
+Upstream copyright (C) 2026 Doffu, GPL-3.0-or-later.
 
 * Licence
 
-This project is licensed under the GNU General Public License, version 3 or
-(at your option) any later version. See [[file:LICENSE.org][LICENSE.org]] for the full
-licence terms. The software is distributed without warranty, to the extent
-permitted by applicable law. Retain copyright notices when redistributing
-modified or unmodified source.
+GNU General Public License, version 3 or (at your option) any later version.
+See [[file:LICENSE.org][LICENSE.org]] for the full licence. The software comes without warranty,
+to the extent permitted by applicable law. Retain copyright notices when
+redistributing the source.
