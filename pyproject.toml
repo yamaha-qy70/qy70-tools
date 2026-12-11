@@ -8,7 +8,7 @@ authors = [
 ]
 requires-python = ">=3.11"
 license = "GPL-3.0-or-later"
-license-files = ["LICENSE"]
+license-files = ["LICENSE.org"]
 dependencies = []
 keywords = [
     "yamaha",
@@ -32,6 +32,11 @@ classifiers = [
 
 [project.scripts]
 qy70-tools = "qy70_tools.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/yamaha-qy70/qy70-tools"
+Repository = "https://github.com/yamaha-qy70/qy70-tools"
+Issues = "https://github.com/yamaha-qy70/qy70-tools/issues"
 
 [build-system]
 requires = ["uv_build>=0.13.13,<0.14.0"]
