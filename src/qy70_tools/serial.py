@@ -65,6 +65,11 @@ def send_song(port: str | os.PathLike[str], messages: Sequence[bytes], *, slot: 
     """
     packets = tuple(messages)
     validate_song_transfer(packets, slot=slot)
+    _send_packets(port, packets)
+
+
+def _send_packets(port: str | os.PathLike[str], packets: Sequence[bytes]) -> None:
+    """Send packets already validated by the calling operation."""
     fd = os.open(port, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
     try:
         _configure(fd)
