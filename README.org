@@ -161,6 +161,17 @@ sudo usermod -aG dialout "$USER"
 Log out and back in before retrying. Do not run the music utility as root just
 to bypass a serial-device permissions problem.
 
+*** Tested cable
+
+The following FTDI FT232R-based USB-to-TO HOST serial cable
+was used during development and hardware acceptance testing:
+
+- [[https://www.amazon.com.au/dp/B0H3PXB85J?th=1][Tested cable (Amazon Australia)]]
+
+Linux uses the native =ftdi_sio= kernel driver for this cable.
+Compatibility of future units sold under the same listing
+is not guaranteed.
+
 ** Serial settings
 
 The application configures the port itself. No manual =stty= command is needed.
@@ -613,7 +624,7 @@ Python adaptation and is not an official Yamaha product.
 * Licence
 
 This project is licensed under the GNU General Public License, version 3 or
-(at your option) any later version. See [[file:LICENSE][LICENSE]] for the full
+(at your option) any later version. See [[file:LICENSE.org][LICENSE.org]] for the full
 licence terms. The software is distributed without warranty, to the extent
 permitted by applicable law. Retain copyright notices when redistributing
 modified or unmodified source.
