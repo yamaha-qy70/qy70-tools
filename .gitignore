@@ -8,3 +8,18 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Local device backups and MIDI files
+*.syx
+*.mid
+*.midi
+*.blk
+*.[qQ]1[pPsS]
+
+# Preserve regression test fixtures
+!tests/fixtures/four-track-32bar.mid
+!tests/fixtures/reference.syx
+
+# Test caches
+.pytest_cache/
+.hypothesis/

@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# Protocol reference: Doffu's QY70/QY100 Web Console.
+# https://qyexplorer.doffu.net/
 
 """Yamaha QY70 System Exclusive protocol primitives."""
 

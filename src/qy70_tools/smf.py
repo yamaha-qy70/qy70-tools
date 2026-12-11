@@ -2,6 +2,7 @@
 # Adapted from QY70/QY100 Web Console smf.js.
 # Copyright (C) 2026 Doffu <https://qyexplorer.doffu.net/>
 # Python adaptation with explicit bounds and format validation.
+# Modified by n0mad on 2026-12-11
 """Parse PPQN-based Standard MIDI Files into absolute 480-PPQN events."""
 from dataclasses import dataclass
 import struct

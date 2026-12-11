@@ -2,6 +2,7 @@
 # Adapted from QY70/QY100 Web Console smf.js.
 # Copyright (C) 2026 Doffu <https://qyexplorer.doffu.net/>
 # Python adaptation for QY70 only; uses existing Python SysEx primitives.
+# Modified by n0mad on 2026-12-11
 """Encode SMF events into native QY70 song blocks without hardware I/O."""
 from collections import defaultdict, deque
 from dataclasses import dataclass

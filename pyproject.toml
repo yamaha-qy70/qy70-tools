@@ -1,13 +1,34 @@
 [project]
 name = "qy70-tools"
 version = "0.1.0"
-description = "Add your description here"
-readme = "README.md"
+description = "Dependency-free command-line tools for Yamaha QY70 MIDI import, SysEx conversion, backup and restoration."
+readme = { file = "README.org", content-type = "text/plain" }
 authors = [
-    { name = "egorpe", email = "36217+egorpe@users.noreply.github.com" }
+    { name = "n0mad", email = "36217+egorpe@users.noreply.github.com" }
 ]
 requires-python = ">=3.11"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 dependencies = []
+keywords = [
+    "yamaha",
+    "qy70",
+    "midi",
+    "sysex",
+    "sequencer",
+    "serial",
+    "music"
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Multimedia :: Sound/Audio :: MIDI",
+    "Topic :: Utilities",
+]
 
 [project.scripts]
 qy70-tools = "qy70_tools.cli:main"
