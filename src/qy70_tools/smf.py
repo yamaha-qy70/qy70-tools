@@ -4,8 +4,9 @@
 # Python adaptation with explicit bounds and format validation.
 # Modified by n0mad on 2026-12-11
 """Parse PPQN-based Standard MIDI Files into absolute 480-PPQN events."""
-from dataclasses import dataclass
+
 import struct
+from dataclasses import dataclass
 
 QY_PPQ = 480
 
@@ -26,7 +27,7 @@ class _Reader:
     def take(self, n: int) -> bytes:
         if n < 0 or self.pos + n > len(self.data):
             raise ValueError("Truncated MIDI data")
-        result = self.data[self.pos:self.pos + n]
+        result = self.data[self.pos : self.pos + n]
         self.pos += n
         return result
 
@@ -80,8 +81,15 @@ def parse_smf(data: bytes) -> list[Event]:
             elif b in (0xF0, 0xF7):
                 running = None
                 payload = tr.take(tr.vlq())
-                if b == 0xF7 or not payload or payload[-1] != 0xF7 or any(x >= 128 for x in payload[:-1]):
-                    raise ValueError("Split/escaped or malformed MIDI SysEx is unsupported")
+                if (
+                    b == 0xF7
+                    or not payload
+                    or payload[-1] != 0xF7
+                    or any(x >= 128 for x in payload[:-1])
+                ):
+                    raise ValueError(
+                        "Split/escaped or malformed MIDI SysEx is unsupported"
+                    )
                 events.append(Event(scaled, "sysex", payload))
             else:
                 if b >= 128:

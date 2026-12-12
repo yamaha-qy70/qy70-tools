@@ -4,11 +4,12 @@
 # Python adaptation for QY70 only; uses existing Python SysEx primitives.
 # Modified by n0mad on 2026-12-11
 """Encode SMF events into native QY70 song blocks without hardware I/O."""
+
 from collections import defaultdict, deque
 from dataclasses import dataclass
 
 from .smf import Event, parse_smf
-from .sysex import build_song_blocks, bulk_mode_on, bulk_mode_off
+from .sysex import build_song_blocks, bulk_mode_off, bulk_mode_on
 
 # Default imported-song information record from upstream.
 _INFO_TEMPLATE = bytes.fromhex(
@@ -27,6 +28,7 @@ _INFO_TEMPLATE = bytes.fromhex(
     "00200000007f000000000000000000000000000000006464646464646464646464646464646464646464646464646464"
     "646464646464000000000000000000000000000000000000000000000000"
 )
+
 
 @dataclass(frozen=True)
 class SongConversion:
@@ -159,7 +161,9 @@ def _encode_signatures(sigs: list[tuple[int, int, int]]) -> bytes:
         measure_ticks = (1920 // den) * num
         measures, remainder = divmod(tick - last, measure_ticks)
         if remainder or not 0 <= measures <= 2047:
-            raise ValueError("Time signature change is not representable as QY70 measure delay")
+            raise ValueError(
+                "Time signature change is not representable as QY70 measure delay"
+            )
         if measures:
             result.extend((0xC0 | (measures >> 7), measures & 127))
         result.extend((0xF7, _signature_byte(next_num, next_den)))
@@ -206,7 +210,9 @@ def convert_midi_to_song(data: bytes, *, slot: int) -> SongConversion:
     info[:2] = initial.to_bytes(2, "big")
     info[0x19] = _signature_byte(*(sig0 or (4, 4)))
     if name:
-        info[0x0A:0x12] = bytes(ord(c) if 32 <= ord(c) <= 127 else 35 for c in name[:8].ljust(8))
+        info[0x0A:0x12] = bytes(
+            ord(c) if 32 <= ord(c) <= 127 else 35 for c in name[:8].ljust(8)
+        )
 
     messages = [bulk_mode_on()]
     tracks = 0
@@ -216,8 +222,15 @@ def convert_midi_to_song(data: bytes, *, slot: int) -> SongConversion:
         if encoded:
             tracks += 1
             messages.extend(build_song_blocks(encoded, slot=slot, track=channel))
-        notes += sum(e.kind == "chan" and e.data[0] & 0xF0 == 0x90 and e.data[2] > 0 for e in events)
-    for track, encoded in ((0x1B, _encode_track(tempos)), (0x1C, _encode_signatures(sigs)), (0x7F, bytes(info))):
+        notes += sum(
+            e.kind == "chan" and e.data[0] & 0xF0 == 0x90 and e.data[2] > 0
+            for e in events
+        )
+    for track, encoded in (
+        (0x1B, _encode_track(tempos)),
+        (0x1C, _encode_signatures(sigs)),
+        (0x7F, bytes(info)),
+    ):
         messages.extend(build_song_blocks(encoded, slot=slot, track=track))
     messages.append(bulk_mode_off())
     return SongConversion(tuple(messages), name, tracks, notes, initial / 10)

@@ -46,4 +46,5 @@ build-backend = "uv_build"
 dev = [
     "hypothesis>=6.171.0",
     "pytest>=9.2.0",
+    "ruff>=0.17.7",
 ]

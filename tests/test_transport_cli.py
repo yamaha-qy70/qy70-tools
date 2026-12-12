@@ -3,18 +3,19 @@ import os
 import pty
 import select
 import termios
-from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
 from qy70_tools import cli, serial
 from qy70_tools.codec import convert_midi_to_song
-from qy70_tools.sysex import bulk_mode_on, build_song_block
+from qy70_tools.sysex import build_song_block
 
 # Format 0, 480 PPQN, middle C for one beat.
-MIDI = bytes.fromhex("4d546864 00000006 0000 0001 01e0 "
-                     "4d54726b 0000000d 00 90 3c 64 83 60 80 3c 00 00 ff 2f 00")
+MIDI = bytes.fromhex(
+    "4d546864 00000006 0000 0001 01e0 "
+    "4d54726b 0000000d 00 90 3c 64 83 60 80 3c 00 00 ff 2f 00"
+)
 
 
 @pytest.fixture
@@ -51,7 +52,9 @@ def test_reject_missing_info(song):
 def test_reject_unsupported_track(song):
     block = build_song_block(bytes(128), slot=20, track=0x42)
     with pytest.raises(ValueError, match="track"):
-        serial.validate_song_transfer(song.messages[:1] + (block,) + song.messages[1:], slot=20)
+        serial.validate_song_transfer(
+            song.messages[:1] + (block,) + song.messages[1:], slot=20
+        )
 
 
 def test_invalid_transfer_does_not_open_port(song, monkeypatch):
@@ -64,9 +67,11 @@ def test_invalid_transfer_does_not_open_port(song, monkeypatch):
 
 def test_write_all_handles_short_writes(monkeypatch):
     received = bytearray()
+
     def partial(fd, data):
         received.extend(data[:2])
         return min(2, len(data))
+
     monkeypatch.setattr(serial.os, "write", partial)
     serial._write_all(0, b"abcde")
     assert received == b"abcde"
@@ -128,13 +133,23 @@ def test_import_requires_explicit_write(midi_file, monkeypatch):
 def test_import_passes_exact_packets(song, midi_file, monkeypatch):
     sender = Mock()
     monkeypatch.setattr(cli, "send_song", sender)
-    assert cli.main(["import", str(midi_file), "--slot", "20", "--port", "/unused", "--write"]) == 0
+    assert (
+        cli.main(
+            ["import", str(midi_file), "--slot", "20", "--port", "/unused", "--write"]
+        )
+        == 0
+    )
     sender.assert_called_once_with("/unused", song.messages, slot=20)
 
 
 def test_import_reports_failure(midi_file, monkeypatch, capsys):
     monkeypatch.setattr(cli, "send_song", Mock(side_effect=OSError("failed")))
-    assert cli.main(["import", str(midi_file), "--slot", "20", "--port", "/unused", "--write"]) == 1
+    assert (
+        cli.main(
+            ["import", str(midi_file), "--slot", "20", "--port", "/unused", "--write"]
+        )
+        == 1
+    )
     captured = capsys.readouterr()
     assert "Transmission complete" not in captured.out
     assert "failed" in captured.err
@@ -143,6 +158,11 @@ def test_import_reports_failure(midi_file, monkeypatch, capsys):
 def test_import_rejects_non_tty(midi_file, tmp_path, capsys):
     port = tmp_path / "not-tty"
     port.write_bytes(b"untouched")
-    assert cli.main(["import", str(midi_file), "--slot", "20", "--port", str(port), "--write"]) == 1
+    assert (
+        cli.main(
+            ["import", str(midi_file), "--slot", "20", "--port", str(port), "--write"]
+        )
+        == 1
+    )
     assert port.read_bytes() == b"untouched"
     assert "Error:" in capsys.readouterr().err

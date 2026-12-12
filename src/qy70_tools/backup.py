@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Capture and restore QY70 All Bulk Dump files over POSIX serial."""
+
 import math
 import os
 import select
@@ -9,7 +10,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from . import serial
-from .sysex import bulk_mode_on, bulk_mode_off, split_sysex, validate_bulk_block
+from .sysex import bulk_mode_off, bulk_mode_on, split_sysex, validate_bulk_block
 
 # Observed immediately after Bulk Mode ON in both verified All dumps.
 ALL_DUMP_PREFIX = bytes.fromhex("F0 43 10 5F 08 02 00 00 F7")
@@ -23,13 +24,17 @@ def validate_backup(data: bytes) -> list[bytes]:
     in the observed envelope.
     """
     packets = split_sysex(data)
-    if (len(packets) < 4 or packets[0] != bulk_mode_on()
-            or packets[1] != ALL_DUMP_PREFIX or packets[-1] != bulk_mode_off()):
+    if (
+        len(packets) < 4
+        or packets[0] != bulk_mode_on()
+        or packets[1] != ALL_DUMP_PREFIX
+        or packets[-1] != bulk_mode_off()
+    ):
         raise ValueError("Missing expected QY70 All Bulk Dump framing")
     has_setup = False
     for packet in packets[2:-1]:
         validate_bulk_block(packet)
-        kind, slot, track = packet[6:9]
+        kind, slot, _track = packet[6:9]
         if kind not in (1, 2, 3):
             raise ValueError("Unsupported backup block type or model (expected QY70)")
         if kind == 1 and slot >= 20 or kind == 2 and slot >= 64:
@@ -43,6 +48,7 @@ def validate_backup(data: bytes) -> list[bytes]:
 
 class _Capture:
     """Incrementally remove observed realtime bytes and frame a full dump."""
+
     def __init__(self) -> None:
         self.data = bytearray()
         self.packet = bytearray()
@@ -84,8 +90,12 @@ class _Capture:
         return self.complete
 
 
-def capture_backup(port: str | os.PathLike[str], *, timeout: float = 120,
-                   on_ready: Callable[[], None] | None = None) -> bytes:
+def capture_backup(
+    port: str | os.PathLike[str],
+    *,
+    timeout: float = 120,
+    on_ready: Callable[[], None] | None = None,
+) -> bytes:
     """Listen for a manually initiated All Bulk Dump, until its OFF marker."""
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("Timeout must be a finite positive number")
@@ -121,7 +131,9 @@ def save_backup(path: Path, data: bytes) -> None:
     validate_backup(data)
     temp_path = None
     try:
-        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".qy70-", delete=False) as temp:
+        with tempfile.NamedTemporaryFile(
+            dir=path.parent, prefix=".qy70-", delete=False
+        ) as temp:
             temp_path = Path(temp.name)
             temp.write(data)
             temp.flush()

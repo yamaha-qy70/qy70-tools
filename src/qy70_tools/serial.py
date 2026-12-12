@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """POSIX transport for the QY70 TO HOST interface in PC-2 mode."""
+
 import os
 import termios
 import time
 from collections.abc import Sequence
 
-from .sysex import bulk_mode_on, bulk_mode_off, validate_bulk_block
+from .sysex import bulk_mode_off, bulk_mode_on, validate_bulk_block
 
 PACKET_DELAY = 0.1  # Hardware-tested conservative interval, not protocol minimum.
 
@@ -15,8 +16,14 @@ def _configure(fd: int) -> None:
     attrs = termios.tcgetattr(fd)
     attrs[0] = 0  # No input translation or software flow control.
     attrs[1] = 0  # No output processing.
-    attrs[2] &= ~(termios.CSIZE | termios.PARENB | termios.PARODD |
-                  termios.CSTOPB | termios.CRTSCTS | termios.HUPCL)
+    attrs[2] &= ~(
+        termios.CSIZE
+        | termios.PARENB
+        | termios.PARODD
+        | termios.CSTOPB
+        | termios.CRTSCTS
+        | termios.HUPCL
+    )
     attrs[2] |= termios.CS8 | termios.CREAD | termios.CLOCAL
     attrs[3] = 0  # No canonical input, echo, or terminal signals.
     attrs[4] = attrs[5] = termios.B38400
@@ -38,8 +45,11 @@ def validate_song_transfer(messages: Sequence[bytes], *, slot: int) -> None:
     """Reject anything other than a framed, single-slot QY70 song transfer."""
     if not 1 <= slot <= 20:
         raise ValueError("Song slot must be between 1 and 20")
-    if (len(messages) < 8 or messages[0] != bulk_mode_on()
-            or messages[-1] != bulk_mode_off()):
+    if (
+        len(messages) < 8
+        or messages[0] != bulk_mode_on()
+        or messages[-1] != bulk_mode_off()
+    ):
         raise ValueError("Missing or invalid bulk mode framing")
     info_count = 0
     for packet in messages[1:-1]:
@@ -57,7 +67,9 @@ def validate_song_transfer(messages: Sequence[bytes], *, slot: int) -> None:
         raise ValueError("Expected six song information blocks")
 
 
-def send_song(port: str | os.PathLike[str], messages: Sequence[bytes], *, slot: int) -> None:
+def send_song(
+    port: str | os.PathLike[str], messages: Sequence[bytes], *, slot: int
+) -> None:
     """Validate before opening the port, then send and drain each packet.
 
     No acknowledgement or readback is attempted. The serial configuration

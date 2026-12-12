@@ -9,6 +9,7 @@ def checksum(data: bytes) -> int:
     """Calculate the Yamaha seven-bit checksum."""
     return (-sum(data)) % 128
 
+
 def bulk_mode_on() -> bytes:
     """Enable QY70 bulk transfer mode."""
     return bytes.fromhex("F0 43 10 5F 00 00 00 01 F7")
@@ -17,6 +18,7 @@ def bulk_mode_on() -> bytes:
 def bulk_mode_off() -> bytes:
     """Disable QY70 bulk transfer mode."""
     return bytes.fromhex("F0 43 10 5F 00 00 00 00 F7")
+
 
 def pack_7bit(data: bytes) -> bytes:
     """Pack eight-bit data into an MSB-first seven-bit stream."""
@@ -39,6 +41,7 @@ def pack_7bit(data: bytes) -> bytes:
 
     return bytes(result)
 
+
 def unpack_7bit(data: bytes) -> bytes:
     """Unpack an MSB-first seven-bit stream into eight-bit data."""
     result = bytearray()
@@ -56,6 +59,7 @@ def unpack_7bit(data: bytes) -> bytes:
         accumulator &= (1 << bits) - 1
 
     return bytes(result)
+
 
 def build_song_block(data: bytes, *, slot: int, track: int) -> bytes:
     """Build a QY70 song data SysEx packet from a native block.
@@ -75,20 +79,18 @@ def build_song_block(data: bytes, *, slot: int, track: int) -> bytes:
     payload = pack_7bit(data)
 
     count = len(payload)
-    byte_count = bytes([
-        (count >> 7) & 0x7F,
-        count & 0x7F,
-    ])
+    byte_count = bytes(
+        [
+            (count >> 7) & 0x7F,
+            count & 0x7F,
+        ]
+    )
 
     address = bytes([0x01, slot - 1, track])
 
     body = byte_count + address + payload
 
-    return (
-        bytes.fromhex("F0 43 00 5F")
-        + body
-        + bytes([checksum(body), 0xF7])
-    )
+    return bytes.fromhex("F0 43 00 5F") + body + bytes([checksum(body), 0xF7])
 
 
 def build_song_blocks(data: bytes, *, slot: int, track: int) -> list[bytes]:
@@ -100,12 +102,10 @@ def build_song_blocks(data: bytes, *, slot: int, track: int) -> list[bytes]:
     packets = []
 
     for offset in range(0, len(data), 128):
-        block = data[offset:offset + 128]
+        block = data[offset : offset + 128]
         block = block.ljust(128, b"\x00")
 
-        packets.append(
-            build_song_block(block, slot=slot, track=track)
-        )
+        packets.append(build_song_block(block, slot=slot, track=track))
 
     return packets
 
@@ -122,19 +122,15 @@ def split_sysex(data: bytes) -> list[bytes]:
     for offset, byte in enumerate(data):
         if start is None:
             if byte != 0xF0:
-                raise ValueError(
-                    f"Expected SysEx start at offset {offset}"
-                )
+                raise ValueError(f"Expected SysEx start at offset {offset}")
             start = offset
 
         elif byte == 0xF7:
-            packets.append(data[start:offset + 1])
+            packets.append(data[start : offset + 1])
             start = None
 
         elif byte >= 0x80:
-            raise ValueError(
-                f"Unexpected status byte at offset {offset}"
-            )
+            raise ValueError(f"Unexpected status byte at offset {offset}")
 
     if start is not None:
         raise ValueError("Incomplete SysEx packet")

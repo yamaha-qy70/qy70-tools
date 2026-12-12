@@ -1,15 +1,17 @@
 import pytest
-
 from hypothesis import given
 from hypothesis import strategies as st
 
-from qy70_tools.sysex import checksum
-from qy70_tools.sysex import bulk_mode_on, bulk_mode_off
-from qy70_tools.sysex import pack_7bit
-from qy70_tools.sysex import unpack_7bit
-from qy70_tools.sysex import build_song_blocks
-from qy70_tools.sysex import split_sysex
-from qy70_tools.sysex import validate_bulk_block
+from qy70_tools.sysex import (
+    build_song_blocks,
+    bulk_mode_off,
+    bulk_mode_on,
+    checksum,
+    pack_7bit,
+    split_sysex,
+    unpack_7bit,
+    validate_bulk_block,
+)
 
 
 def test_empty_checksum():
@@ -36,15 +38,11 @@ def test_checksum_invariant(data):
 
 
 def test_bulk_mode_on():
-    assert bulk_mode_on() == bytes.fromhex(
-        "F0 43 10 5F 00 00 00 01 F7"
-    )
+    assert bulk_mode_on() == bytes.fromhex("F0 43 10 5F 00 00 00 01 F7")
 
 
 def test_bulk_mode_off():
-    assert bulk_mode_off() == bytes.fromhex(
-        "F0 43 10 5F 00 00 00 00 F7"
-    )
+    assert bulk_mode_off() == bytes.fromhex("F0 43 10 5F 00 00 00 00 F7")
 
 
 def test_pack_empty():
@@ -95,13 +93,12 @@ def test_pack_unpack_roundtrip(data):
 
 
 from pathlib import Path
+
 from qy70_tools.sysex import build_song_block
 
 
 def test_build_empty_song_block():
-    packet = build_song_block(
-        bytes(128), slot=20, track=0
-    )
+    packet = build_song_block(bytes(128), slot=20, track=0)
 
     expected = (
         bytes.fromhex("F0 43 00 5F 01 13 01 13 00")
@@ -113,9 +110,7 @@ def test_build_empty_song_block():
 
 
 def test_build_song_block_against_reference():
-    reference = (
-        Path(__file__).parent / "fixtures" / "reference.syx"
-    ).read_bytes()
+    reference = (Path(__file__).parent / "fixtures" / "reference.syx").read_bytes()
 
     # Skip the nine-byte Bulk Mode ON message.
     expected = reference[9:167]
@@ -150,9 +145,7 @@ def test_build_song_block_invalid_track(track):
 
 
 def test_build_song_blocks_empty():
-    assert build_song_blocks(
-        b"", slot=1, track=0
-    ) == []
+    assert build_song_blocks(b"", slot=1, track=0) == []
 
 
 def test_build_song_blocks_exact():
@@ -167,16 +160,13 @@ def test_build_song_blocks_partial():
     first = bytes(range(128))
     last = b"\xff"
 
-    packets = build_song_blocks(
-        first + last, slot=20, track=9
-    )
+    packets = build_song_blocks(first + last, slot=20, track=9)
 
     assert packets == [
         build_song_block(first, slot=20, track=9),
-        build_song_block(
-            last + bytes(127), slot=20, track=9
-        ),
+        build_song_block(last + bytes(127), slot=20, track=9),
     ]
+
 
 def test_split_sysex_empty():
     assert split_sysex(b"") == []
@@ -198,9 +188,7 @@ def test_split_sysex_multiple():
 
 
 def test_split_sysex_reference():
-    data = (
-        Path(__file__).parent / "fixtures" / "reference.syx"
-    ).read_bytes()
+    data = (Path(__file__).parent / "fixtures" / "reference.syx").read_bytes()
 
     packets = split_sysex(data)
 
@@ -208,14 +196,16 @@ def test_split_sysex_reference():
     assert b"".join(packets) == data
 
 
-@pytest.mark.parametrize("data", [
-    b"\x00\xf0\x43\xf7",
-    b"\xf0\x43",
-    b"\xf0\x43\xf0\x43\xf7",
-    b"\xf0\x90\xf7",
-    b"\xf7",
-])
-
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"\x00\xf0\x43\xf7",
+        b"\xf0\x43",
+        b"\xf0\x43\xf0\x43\xf7",
+        b"\xf0\x90\xf7",
+        b"\xf7",
+    ],
+)
 def test_split_sysex_malformed(data):
     with pytest.raises(ValueError):
         split_sysex(data)
@@ -228,9 +218,7 @@ def test_validate_bulk_block_valid():
 
 
 def test_validate_bulk_block_checksum():
-    packet = bytearray(
-        build_song_block(bytes(128), slot=1, track=0)
-    )
+    packet = bytearray(build_song_block(bytes(128), slot=1, track=0))
     packet[10] ^= 1
 
     with pytest.raises(ValueError, match="checksum"):
@@ -246,9 +234,7 @@ def test_validate_bulk_block_length():
 
 
 def test_validate_bulk_block_header():
-    packet = bytearray(
-        build_song_block(bytes(128), slot=1, track=0)
-    )
+    packet = bytearray(build_song_block(bytes(128), slot=1, track=0))
     packet[3] = 0x4C
 
     with pytest.raises(ValueError, match="header"):
@@ -256,9 +242,7 @@ def test_validate_bulk_block_header():
 
 
 def test_validate_bulk_block_reference():
-    data = (
-        Path(__file__).parent / "fixtures" / "reference.syx"
-    ).read_bytes()
+    data = (Path(__file__).parent / "fixtures" / "reference.syx").read_bytes()
 
     packets = split_sysex(data)
 
