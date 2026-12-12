@@ -24,8 +24,7 @@ Much of the MIDI conversion work would not have been possible without
 [[https://qyexplorer.doffu.net/][Doffu's reverse engineering]]. His QY70/QY100 Web Console is also worth a look,
 especially if you prefer a graphical interface.
 
-This is version =0.1.0=, released under GPL-3.0-or-later. It is an independent
-project, not an official Yamaha product.
+This independent project is licensed under GPL-3.0-or-later.
 
 ** What you can do with it
 
@@ -36,6 +35,7 @@ project, not an official Yamaha product.
 | =restore= | Send an All Bulk Dump back to the machine      |
 | =import=  | Load a MIDI file into any of the 20 song slots |
 | =convert= | Turn a MIDI file into Yamaha SysEx offline     |
+| =export=  | Save a song from QY70 SysEx as MIDI offline    |
 
 Imported songs are native, editable QY70 sequencer data, not recordings.
 I've tested both song and user pattern recovery on my own machine. See
@@ -46,7 +46,8 @@ I've tested both song and user pattern recovery on my own machine. See
 ** Install
 
 You need Linux, Python 3.11 or later, and a compatible cable for hardware
-transfers. Offline conversion and verification don't need the cable or QY70.
+transfers. Offline conversion, export and verification run without a cable or
+QY70.
 
 If you use [[https://docs.astral.sh/uv/][uv]], install the tagged version directly from Git:
 
@@ -55,7 +56,7 @@ uv tool install git+https://github.com/yamaha-qy70/qy70-tools.git@v0.1.0
 qy70-tools --help
 #+end_src
 
-If you prefer to work from source:
+Use a source checkout for the =export= command and other changes since =v0.1.0=.
 
 #+begin_src sh
 git clone https://github.com/yamaha-qy70/qy70-tools.git
@@ -314,6 +315,35 @@ regression testing. It is not an All Bulk Dump. This version has no generic
 single-song SysEx sender, so use =import= with the original MIDI file to
 upload a song.
 
+** export
+
+#+begin_example
+qy70-tools export INPUT OUTPUT --slot SLOT
+#+end_example
+
+From a source checkout, use =uv run= to select the checkout's CLI.
+
+#+begin_src sh
+qy70-tools export backup.syx song.mid --slot 19
+qy70-tools export example-slot19.syx example-export.mid --slot 19
+#+end_src
+
+Export reads a saved QY70 All Bulk Dump or a single-song SysEx transfer. Use
+the song's numbered slot (1-20) as stored in the file. It writes a format 0
+Standard MIDI File at 480 ticks per quarter note and reports the slot,
+output path, size and SHA-256. It runs offline, leaves the source file
+untouched and refuses to overwrite an existing output path.
+
+The MIDI file contains sequencer events from the song's 16 MIDI tracks,
+along with the song name, tempo and meter. Complete embedded SysEx events
+are included. Export omits the optional XG voice setup header and does not
+render pattern accompaniment or preserve device setup and trailing silence.
+Keep the original =.syx= file for native backup and recovery.
+
+Malformed packets and malformed or unsupported events in the decoded tracks
+cause export to fail. A dump's packet checksums cannot reveal every missing
+whole packet.
+
 ** Which MIDI files work?
 
 | Feature                | Support                                      |
@@ -395,6 +425,11 @@ The hardware tests were more interesting:
 The pattern test proves recovery of the tested copied preset material, not
 all possible independently recorded user phrase structures or setup settings.
 
+The Python =export= command matches Doffu's output byte for byte on the
+tracked song fixture with its XG header disabled. Automated tests also cover
+export from a test All Bulk Dump, mixed events and malformed input. Physical
+QY70 validation of the Python exporter is pending.
+
 ** Why two valid backups can have different hashes
 
 When I restored the 130-packet backup and captured the device again, the
@@ -430,9 +465,9 @@ exclusive access to the port, and there is no transactional restore or
 rollback if a transfer fails. Recovery after a factory reset, independently
 recorded user phrases and all possible setup settings remain untested.
 
-There is no individual pattern import/export, QY70-to-MIDI export, generic
-SysEx sender or Yamaha .Q1P/.Q1S/.blk file support in this version. Broader
-MIDI compatibility testing would be useful.
+There is no individual pattern import/export, generic SysEx sender or Yamaha
+.Q1P/.Q1S/.blk file support in this version. Broader MIDI compatibility
+testing would be useful.
 
 * If something goes wrong
 
@@ -469,9 +504,11 @@ POSIX serial I/O. The modules have fairly straightforward responsibilities:
 src/qy70_tools/
   smf.py       Parse Standard MIDI Files and rescale timing
   codec.py     Encode QY70 song events and song information
+  decoder.py   Decode QY70 song events into a Standard MIDI File
   sysex.py     Seven-bit packing, checksums and framing
   serial.py    Configure the TTY and send packets
   backup.py    Receive, check, save and restore bulk dumps
+  fileio.py    Publish backup and export files atomically
   cli.py       Command-line interface
   __main__.py  Module entry point
 reference/    JavaScript reference implementation
@@ -483,11 +520,13 @@ To run the tests without a QY70:
 #+begin_src sh
 uv sync
 uv run pytest -q
+uv run ruff check .
+uv run ruff format --check .
 #+end_src
 
-The development dependencies are pytest and Hypothesis. Tests cover MIDI
-conversion, packet framing, packing, checksums, serial transport through
-pseudo-terminals, command-line handling and backup/restore. The JavaScript
+The development dependencies are pytest, Hypothesis and Ruff. Tests cover MIDI
+conversion and export, packet framing, packing, checksums, serial transport
+through pseudo-terminals, command-line handling and backup/restore. The JavaScript
 source in =reference/= is kept for provenance and differential testing;
 Node.js is not needed to run the Python utility. Physical hardware tests
 are separate and manual.

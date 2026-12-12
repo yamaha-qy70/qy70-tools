@@ -8,7 +8,7 @@
 import struct
 from collections import defaultdict
 
-from .backup import ALL_DUMP_PREFIX
+from .backup import ALL_DUMP_PREFIX, validate_backup
 from .sysex import (
     bulk_mode_off,
     bulk_mode_on,
@@ -22,32 +22,42 @@ def _collect_tracks(data: bytes, slot: int) -> dict[int, bytes]:
     if not 1 <= slot <= 20:
         raise ValueError("Song slot must be between 1 and 20")
 
-    packets = split_sysex(data)
-
-    if (
-        len(packets) < 3
-        or packets[0] != bulk_mode_on()
-        or packets[-1] != bulk_mode_off()
-    ):
-        raise ValueError("Invalid QY70 bulk framing")
+    all_dump = data.startswith(bulk_mode_on() + ALL_DUMP_PREFIX)
+    if all_dump:
+        packets = validate_backup(data)[2:-1]
+    else:
+        packets = split_sysex(data)
+        if (
+            len(packets) < 3
+            or packets[0] != bulk_mode_on()
+            or packets[-1] != bulk_mode_off()
+        ):
+            raise ValueError("Invalid QY70 bulk framing")
+        packets = packets[1:-1]
 
     tracks = defaultdict(bytearray)
 
-    for packet in packets[1:-1]:
-        if packet == ALL_DUMP_PREFIX:
-            continue
-
-        validate_bulk_block(packet)
+    for packet in packets:
+        if not all_dump:
+            validate_bulk_block(packet)
 
         kind, number, track = packet[6:9]
+        if not all_dump:
+            if kind != 1:
+                raise ValueError("Unsupported song block type or model (expected QY70)")
+            if number >= 20:
+                raise ValueError("Invalid song block slot")
+            if number != slot - 1:
+                raise ValueError(
+                    f"Single-song transfer does not match song slot {slot}"
+                )
 
         if kind == 1 and number == slot - 1:
-            block = unpack_7bit(packet[9:-2])
-
-            if len(block) != 128:
+            packed = packet[9:-2]
+            if len(packed) != 147:
                 raise ValueError("Invalid native block size")
 
-            tracks[track].extend(block)
+            tracks[track].extend(unpack_7bit(packed))
 
     return {k: bytes(v) for k, v in tracks.items()}
 
@@ -63,7 +73,7 @@ def _signature(value: int) -> tuple[int, int]:
     numerator = ((value >> 3) & 15) + 1
     denominator = {4: 4, 2: 8, 1: 16}.get(value & 7)
 
-    if denominator is None:
+    if value > 127 or denominator is None:
         raise ValueError("Invalid native time signature")
 
     return numerator, denominator
@@ -97,7 +107,7 @@ def _vlq(value: int) -> bytes:
     return bytes(result)
 
 
-def _decode_track(data: bytes, channel: int) -> list:
+def _decode_track(data: bytes, channel: int, *, tempo_only: bool = False) -> list:
     events = []
     tick = 0
     i = 0
@@ -121,11 +131,10 @@ def _decode_track(data: bytes, channel: int) -> list:
     def emit(payload):
         payload = bytes(payload)
 
-        if 0x80 <= payload[0] <= 0xEF:
-            if any(value > 127 for value in payload[1:]):
-                raise ValueError("Invalid MIDI channel event data")
+        if 0x80 <= payload[0] <= 0xEF and any(value > 127 for value in payload[1:]):
+            raise ValueError("Invalid MIDI channel event data")
 
-            events.append((tick, payload, False))
+        events.append((tick, payload, False))
 
     while i < len(data):
         c = take(1)[0]
@@ -141,6 +150,9 @@ def _decode_track(data: bytes, channel: int) -> list:
 
         elif 0xA0 <= c < 0xC0:
             tick += ((c & 31) << 7) | take_7bit(1)[0]
+
+        elif tempo_only and c != 0xF5:
+            raise ValueError(f"Invalid tempo track opcode: 0x{c:02x}")
 
         elif 0xC0 <= c < 0xF0:
             gate = c & 15
@@ -204,6 +216,9 @@ def _decode_track(data: bytes, channel: int) -> list:
                 raise ValueError("Unterminated embedded SysEx")
 
             payload = take(end - i + 1)
+            if any(value > 127 for value in payload[:-1]):
+                raise ValueError("Invalid embedded SysEx data")
+
             emit(b"\xf0" + _vlq(len(payload)) + payload)
 
         else:
@@ -235,6 +250,8 @@ def _decode_signatures(data: bytes) -> list:
             continue
 
         if 0xC0 <= c < 0xD0:
+            if value > 127:
+                raise ValueError("Invalid time signature measure delay")
             measures = ((c & 15) << 7) | value
             tick += measures * (1920 // den) * num
 
@@ -292,7 +309,7 @@ def export_song_to_midi(data: bytes, *, slot: int) -> bytes:
     info = tracks.get(0x7F, b"")
 
     if len(info) < 654:
-        raise ValueError("Missing or incomplete song information")
+        raise ValueError(f"Missing or incomplete song information for slot {slot}")
 
     events = []
 
@@ -307,7 +324,7 @@ def export_song_to_midi(data: bytes, *, slot: int) -> bytes:
             )
         )
 
-    tempos = _decode_track(tracks[0x1B], 0) if 0x1B in tracks else []
+    tempos = _decode_track(tracks[0x1B], 0, tempo_only=True) if 0x1B in tracks else []
 
     signatures = _decode_signatures(tracks[0x1C]) if 0x1C in tracks else []
 

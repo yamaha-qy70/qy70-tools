@@ -4,12 +4,12 @@
 import math
 import os
 import select
-import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
 
 from . import serial
+from .fileio import write_new_file
 from .sysex import bulk_mode_off, bulk_mode_on, split_sysex, validate_bulk_block
 
 # Observed immediately after Bulk Mode ON in both verified All dumps.
@@ -129,19 +129,7 @@ def capture_backup(
 def save_backup(path: Path, data: bytes) -> None:
     """Publish a validated backup atomically, without overwriting a file."""
     validate_backup(data)
-    temp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            dir=path.parent, prefix=".qy70-", delete=False
-        ) as temp:
-            temp_path = Path(temp.name)
-            temp.write(data)
-            temp.flush()
-            os.fsync(temp.fileno())
-        os.link(temp_path, path)  # Atomic no-clobber publication on Linux.
-    finally:
-        if temp_path is not None:
-            temp_path.unlink(missing_ok=True)
+    write_new_file(path, data)
 
 
 def restore_backup(port: str | os.PathLike[str], data: bytes) -> None:

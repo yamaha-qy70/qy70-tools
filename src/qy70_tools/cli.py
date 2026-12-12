@@ -9,6 +9,8 @@ from pathlib import Path
 
 from .backup import capture_backup, restore_backup, save_backup, validate_backup
 from .codec import convert_midi_to_song
+from .decoder import export_song_to_midi
+from .fileio import write_new_file
 from .serial import send_song, validate_song_transfer
 
 
@@ -19,6 +21,10 @@ def _parser() -> argparse.ArgumentParser:
     convert.add_argument("midi", type=Path)
     convert.add_argument("output", type=Path, help="New .syx file (will not overwrite)")
     convert.add_argument("--slot", type=int, choices=range(1, 21), required=True)
+    export = commands.add_parser("export", help="Export a QY70 song to MIDI offline")
+    export.add_argument("input", type=Path, help="QY70 All Bulk Dump or song .syx file")
+    export.add_argument("output", type=Path, help="New .mid file (will not overwrite)")
+    export.add_argument("--slot", type=int, choices=range(1, 21), required=True)
     imp = commands.add_parser("import", help="Convert and write MIDI to QY70")
     imp.add_argument("midi", type=Path)
     imp.add_argument("--slot", type=int, choices=range(1, 21), required=True)
@@ -65,6 +71,14 @@ def _backup_summary(data: bytes) -> None:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
+        if args.command == "export":
+            midi = export_song_to_midi(args.input.read_bytes(), slot=args.slot)
+            write_new_file(args.output, midi)
+            print(
+                f"Saved song {args.slot:02d} to {args.output} "
+                f"({len(midi)} bytes, SHA-256 {hashlib.sha256(midi).hexdigest()})"
+            )
+            return 0
         if args.command == "backup":
             if args.output.exists() or args.output.is_symlink():
                 raise FileExistsError(f"Output already exists: {args.output}")
